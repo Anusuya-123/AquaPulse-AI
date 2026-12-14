@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaPulse AI - Water network monitor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3C11 11 7 15 7 20a9 9 0 0 0 18 0c0-5-4-9-9-17z' fill='%230b6e8a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<a class="skip" href="#sensors">Skip to sensor readings</a>
+<header class="top">
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C11 11 7 15 7 20a9 9 0 0 0 18 0c0-5-4-9-9-17z" fill="#7fd3e6"/><path d="M4 28h24" stroke="#7fd3e6" stroke-width="2"/></svg>
+    <div><h1>AquaPulse AI</h1><p>Water pipeline monitoring and leak detection</p></div>
+  </div>
+  <div class="top-right">
+    <span class="pill" id="conn" role="status" aria-live="polite"><i></i><span>Connecting</span></span>
+    <span class="pill small" id="healthDb" title="PostgreSQL"><i></i><span>Database</span></span>
+    <span class="pill small" id="healthKafka" title="Kafka"><i></i><span>Kafka</span></span>
+    <button class="btn primary" id="simStart">Start simulation</button>
+    <button class="btn" id="simStop">Stop simulation</button>
+  </div>
+</header>
+
+<section class="kpis" id="kpis" aria-label="Network summary"></section>
+
+<main class="layout">
+  <div class="col-main">
+    <section class="panel" aria-labelledby="liveTitle">
+      <div class="panel-head">
+        <h2 id="liveTitle">Live pressure and flow</h2>
+        <span class="muted" id="focusLabel">Network average</span>
+        <button class="btn tiny" id="focusClear" hidden>Show network average</button>
+      </div>
+      <div class="two">
+        <div class="chart-box"><div class="chart-title">Pressure <b id="pNow">-</b> <small>PSI</small></div><canvas id="chartPressure" aria-label="Live pressure chart" role="img"></canvas></div>
+        <div class="chart-box"><div class="chart-title">Flow rate <b id="fNow">-</b> <small>L/min</small></div><canvas id="chartFlow" aria-label="Live flow chart" role="img"></canvas></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="pipeTitle">
+      <div class="panel-head"><h2 id="pipeTitle">Pipeline health</h2><span class="muted">Health falls with risk score and offline sensors</span></div>
+      <div class="pipes" id="pipes"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="qualTitle">
+      <div class="panel-head"><h2 id="qualTitle">Water quality (pH)</h2><span class="muted" id="phAvg"></span></div>
+      <div class="two">
+        <div class="chart-box short"><canvas id="chartPh" aria-label="pH distribution" role="img"></canvas></div>
+        <div><h3>Outside the safe range of 6.5 to 8.5</h3><ul class="list" id="phList"></ul></div>
+      </div>
+    </section>
+
+    <section class="panel" id="sensors" aria-labelledby="senTitle">
+      <div class="panel-head">
+        <h2 id="senTitle">Sensor readings</h2>
+        <div class="filters">
+          <input id="fSearch" type="search" placeholder="Find sensor, e.g. S002" aria-label="Find sensor">
+          <select id="fPipe" aria-label="Filter by pipeline"><option value="">All pipelines</option></select>
+          <select id="fStatus" aria-label="Filter by status">
+            <option value="">All statuses</option><option>NORMAL</option><option>WARNING</option>
+            <option>LEAK_SUSPECTED</option><option>CRITICAL</option><option>OFFLINE</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Sensor</th><th>Pipeline</th><th>Zone</th><th class="num">Pressure PSI</th><th class="num">Flow L/min</th><th class="num">Temp C</th><th class="num">pH</th><th class="num">Tank %</th><th class="num">Risk</th><th>Status</th></tr></thead>
+          <tbody id="sensorRows"></tbody>
+        </table>
+      </div>
+      <p class="muted foot" id="sensorCount"></p>
+    </section>
+  </div>
+
+  <aside class="col-side">
+    <section class="panel" aria-labelledby="alertTitle">
+      <div class="panel-head">
+        <h2 id="alertTitle">Alerts</h2>
+        <select id="alertFilter" aria-label="Filter alerts">
+          <option value="active">Open and acknowledged</option><option value="OPEN">Open only</option>
+          <option value="RESOLVED">Resolved</option><option value="">All</option>
+        </select>
+      </div>
+      <ul class="alerts" id="alerts"></ul>
+    </section>
+    <section class="panel" aria-labelledby="demoTitle">
+      <div class="panel-head"><h2 id="demoTitle">Create a test anomaly</h2></div>
+      <p class="muted">Sends a simulated abnormal reading through Kafka so you can watch it reach the alert list.</p>
+      <div class="form">
+        <label>Sensor <select id="injSensor"></select></label>
+        <label>Type <select id="injType">
+          <option value="leak">Leak (low pressure, high flow)</option>
+          <option value="pressure_drop">Sudden pressure drop</option>
+          <option value="flow_surge">Unusual flow increase</option>
+          <option value="ph_abnormal">Abnormal pH</option>
+          <option value="low_tank">Low tank level</option></select></label>
+        <button class="btn primary" id="injGo">Send anomaly</button>
+      </div>
+      <dl class="sim" id="simInfo"></dl>
+    </section>
+  </aside>
+</main>
+
+<section class="panel wide" aria-labelledby="histTitle">
+  <div class="panel-head"><h2 id="histTitle">Historical analytics</h2></div>
+  <form class="filters hist-filters" id="histForm">
+    <label>Sensor <select id="hSensor"><option value="">All sensors</option></select></label>
+    <label>Pipeline <select id="hPipe"><option value="">All pipelines</option></select></label>
+    <label>From <input type="datetime-local" id="hFrom"></label>
+    <label>To <input type="datetime-local" id="hTo"></label>
+    <button class="btn primary" type="submit">Apply</button>
+  </form>
+  <p class="muted" id="histInfo"></p>
+  <div class="two">
+    <div class="chart-box tall"><div class="chart-title">Average pressure and flow</div><canvas id="chartHist" aria-label="Historical pressure and flow" role="img"></canvas></div>
+    <div class="chart-box tall"><div class="chart-title">Alerts in range, by severity</div><canvas id="chartAlerts" aria-label="Alerts by severity" role="img"></canvas></div>
+  </div>
+</section>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="js/vendor/chart.umd.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
